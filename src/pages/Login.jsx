@@ -2,20 +2,6 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { motion } from 'framer-motion';
-import React from 'react';
-import logoInfiniCare from '../assets/logo.svg'; // Importation du fichier
-
-export default function Login() {
-  return (
-    <div className="text-center">
-      <img 
-        src={logoInfiniCare} 
-        alt="InfiniCare Studio Logo" 
-        className="w-20 h-20 mx-auto mb-4" 
-      />
-    </div>
-  );
-}
 
 export default function Login() {
   const [email, setEmail] = useState('');
