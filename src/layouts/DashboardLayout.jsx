@@ -17,7 +17,7 @@ export default function DashboardLayout({ children }) {
 
   const navItems = [
     { label: 'Accueil', path: `/dashboard/${user?.role}`, icon: FiHome },
-    { label: 'Étudiants', path: '/students', icon: FiUsers },
+    { label: 'Étudiants', path: '/students', icon: FiUsers, hideFor: ['student'] },
     { label: 'Bibliothèque', path: '/library', icon: FiBook },
     { label: 'Quiz Duolingo', path: '/quiz', icon: FiCpu },
   ];
@@ -34,7 +34,7 @@ export default function DashboardLayout({ children }) {
         </div>
 
         <nav className="flex-1 space-y-2">
-          {navItems.map((item) => {
+          {navItems.filter((n) => !n.hideFor || !n.hideFor.includes(user?.role)).map((item) => {
             const Icon = item.icon;
             const isActive = location.pathname === item.path;
             return (
@@ -68,7 +68,7 @@ export default function DashboardLayout({ children }) {
         {/* Top Navbar */}
         <header className="bg-white border-b-2 border-slate-100 px-6 py-4 flex justify-between items-center sticky top-0 z-40">
           <div>
-            <h2 className="font-extrabold text-xl text-slate-800 hidden md:block">Espace Conecté</h2>
+            <h2 className="font-extrabold text-xl text-slate-800 hidden md:block">Espace Connecté</h2>
             <p className="text-xs font-bold text-medical-600 bg-medical-50 px-2.5 py-1 rounded-full uppercase inline-block md:hidden">
               {user?.role}
             </p>
@@ -95,7 +95,7 @@ export default function DashboardLayout({ children }) {
 
       {/* Bottom Navigation - Mobile Only */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t-2 border-slate-100 px-4 py-2 flex justify-around items-center z-40 shadow-xl">
-        {navItems.map((item) => {
+        {navItems.filter((n) => !n.hideFor || !n.hideFor.includes(user?.role)).map((item) => {
           const Icon = item.icon;
           const isActive = location.pathname === item.path;
           return (
