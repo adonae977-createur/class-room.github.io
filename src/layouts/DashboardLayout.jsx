@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { FiHome, FiUsers, FiBook, FiCpu, FiLogOut, FiAward } from 'react-icons/fi';
+import { FiHome, FiUsers, FiBook, FiCpu, FiLogOut, FiAward, FiUserCheck } from 'react-icons/fi';
 import NotificationCenter from '../components/NotificationCenter';
 import ThemeToggle from '../components/ThemeToggle';
 
@@ -18,6 +18,7 @@ export default function DashboardLayout({ children }) {
   const navItems = [
     { label: 'Accueil', path: `/dashboard/${user?.role}`, icon: FiHome },
     { label: 'Étudiants', path: '/students', icon: FiUsers, hideFor: ['student'] },
+    { label: 'Comptes', path: '/admin/users', icon: FiUserCheck, hideFor: ['teacher', 'student'] },
     { label: 'Bibliothèque', path: '/library', icon: FiBook },
     { label: 'Quiz Duolingo', path: '/quiz', icon: FiCpu },
   ];
