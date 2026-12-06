@@ -1,7 +1,35 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FiPlusCircle, FiEdit2, FiTrash2, FiEye, FiEyeOff, FiRefreshCw } from 'react-icons/fi';
+import { FiPlusCircle, FiEdit2, FiTrash2, FiEye, FiEyeOff, FiRefreshCw, FiFileText, FiDownload, FiUpload } from 'react-icons/fi';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
+
+const BUCKET = 'course-files';
+const MAX_FILE_BYTES = 50 * 1024 * 1024;
+const ALLOWED_TYPES = [
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'text/plain',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+];
+const ACCEPT = '.pdf,.docx,.pptx,.xlsx,.png,.jpg,.jpeg,.txt';
+
+const formatSize = (bytes) => {
+  if (!bytes && bytes !== 0) return '';
+  if (bytes < 1024) return `${bytes} o`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} Ko`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
+};
+
+const safeName = (name) =>
+  name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(-100) || 'fichier';
 
 const EMPTY_FORM = { id: null, title: '', category: '', description: '', instructor: '', duration: '', published: false, promotionIds: [] };
 
@@ -28,6 +56,8 @@ export default function Library() {
   const [courses, setCourses] = useState([]);
   const [links, setLinks] = useState([]);
   const [promotions, setPromotions] = useState([]);
+  const [files, setFiles] = useState([]);
+  const [uploadingId, setUploadingId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [form, setForm] = useState(null);
@@ -39,20 +69,22 @@ export default function Library() {
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError('');
-    const [c, l, p] = await Promise.all([
+    const [c, l, p, f] = await Promise.all([
       supabase
         .from('courses')
         .select('id, title, category, description, instructor_name, duration_minutes, is_published, author_id, created_at')
         .order('created_at', { ascending: false }),
       supabase.from('course_promotions').select('course_id, promotion_id'),
       supabase.from('promotions').select('id, name, academic_year, is_active').order('academic_year', { ascending: false }).order('name'),
+      supabase.from('course_files').select('id, course_id, file_name, size_bytes, storage_path, mime_type, created_at').order('created_at'),
     ]);
-    if (c.error || l.error || p.error) {
+    if (c.error || l.error || p.error || f.error) {
       setLoadError('Impossible de charger la bibliothèque. Vérifiez votre connexion puis réessayez.');
     } else {
       setCourses(c.data ?? []);
       setLinks(l.data ?? []);
       setPromotions(p.data ?? []);
+      setFiles(f.data ?? []);
     }
     setLoading(false);
   }, []);
@@ -70,6 +102,14 @@ export default function Library() {
     });
     return map;
   }, [links]);
+
+  const filesByCourse = useMemo(() => {
+    const map = {};
+    files.forEach((f) => {
+      (map[f.course_id] ||= []).push(f);
+    });
+    return map;
+  }, [files]);
 
   const canManage = (course) => user?.role === 'admin' || (user?.role === 'teacher' && course.author_id === user.id);
 
@@ -204,6 +244,15 @@ export default function Library() {
     setBusy(true);
     setActionError('');
     setNotice('');
+    const paths = (filesByCourse[course.id] ?? []).map((f) => f.storage_path);
+    if (paths.length) {
+      const removed = await supabase.storage.from(BUCKET).remove(paths);
+      if (removed.error) {
+        setActionError(`Les fichiers du cours n'ont pas pu être supprimés : ${removed.error.message}`);
+        setBusy(false);
+        return;
+      }
+    }
     const { data, error } = await supabase.from('courses').delete().eq('id', course.id).select('id');
     if (error || !data?.length) {
       setActionError(error ? dbMessage(error) : 'Suppression refusée : aucune ligne supprimée.');
@@ -211,6 +260,70 @@ export default function Library() {
       setNotice(`Cours « ${course.title} » supprimé.`);
       await load();
     }
+    setBusy(false);
+  };
+
+  const downloadFile = async (file) => {
+    setActionError('');
+    setNotice('');
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(file.storage_path, 60, { download: file.file_name });
+    if (error || !data?.signedUrl) {
+      setActionError('Téléchargement impossible : fichier introuvable ou accès refusé.');
+      return;
+    }
+    window.location.assign(data.signedUrl);
+  };
+
+  const uploadFile = async (course, file) => {
+    if (!file) return;
+    setActionError('');
+    setNotice('');
+    if (file.size === 0) return setActionError('Ce fichier est vide.');
+    if (file.size > MAX_FILE_BYTES) return setActionError('Fichier trop volumineux (50 Mo maximum).');
+    if (file.name.length > 255) return setActionError('Le nom du fichier est trop long (255 caractères maximum).');
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      return setActionError('Type de fichier non autorisé. Formats acceptés : PDF, Word, PowerPoint, Excel, PNG, JPEG, texte.');
+    }
+
+    setUploadingId(course.id);
+    const path = `${course.id}/${crypto.randomUUID()}-${safeName(file.name)}`;
+    const up = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: false });
+    if (up.error) {
+      setActionError(`Envoi impossible : ${up.error.message}`);
+      setUploadingId(null);
+      return;
+    }
+    const { error } = await supabase
+      .from('course_files')
+      .insert({ course_id: course.id, file_name: file.name, storage_path: path, mime_type: file.type, size_bytes: file.size });
+    if (error) {
+      await supabase.storage.from(BUCKET).remove([path]);
+      setActionError(`Le fichier n'a pas pu être enregistré : ${dbMessage(error)}`);
+    } else {
+      setNotice(`Fichier « ${file.name} » ajouté au cours « ${course.title} ».`);
+      await load();
+    }
+    setUploadingId(null);
+  };
+
+  const removeFile = async (file) => {
+    if (!window.confirm(`Supprimer définitivement le fichier « ${file.file_name} » ?`)) return;
+    setBusy(true);
+    setActionError('');
+    setNotice('');
+    const removed = await supabase.storage.from(BUCKET).remove([file.storage_path]);
+    if (removed.error) {
+      setActionError(`Suppression impossible : ${removed.error.message}`);
+      setBusy(false);
+      return;
+    }
+    const { data, error } = await supabase.from('course_files').delete().eq('id', file.id).select('id');
+    if (error || !data?.length) {
+      setActionError(error ? dbMessage(error) : 'Suppression refusée : aucune ligne supprimée.');
+    } else {
+      setNotice(`Fichier « ${file.file_name} » supprimé.`);
+    }
+    await load();
     setBusy(false);
   };
 
@@ -314,6 +427,7 @@ export default function Library() {
           {courses.map((course) => {
             const promoNames = (linksByCourse[course.id] ?? []).map((id) => promotionsById[id]?.name).filter(Boolean);
             const manageable = canManage(course);
+            const courseFiles = filesByCourse[course.id] ?? [];
             return (
               <div key={course.id} className="bg-white border-2 border-slate-100 rounded-3xl p-6 shadow-sm flex flex-col justify-between">
                 <div>
@@ -324,6 +438,47 @@ export default function Library() {
                   <h3 className="font-extrabold text-lg text-slate-800 mb-2">{course.title}</h3>
                   {course.description && <p className="text-sm font-medium text-slate-500 mb-3">{course.description}</p>}
                   <p className="text-sm font-medium text-slate-400 mb-4">Par : {course.instructor_name || 'Non renseigné'}</p>
+
+                  {(courseFiles.length > 0 || manageable) && (
+                    <div className="mb-4 space-y-2">
+                      <p className="text-xs font-bold text-slate-400 uppercase">Pièces jointes ({courseFiles.length})</p>
+                      {courseFiles.map((f) => (
+                        <div key={f.id} className="flex items-center justify-between gap-2 bg-slate-50 rounded-xl px-3 py-2">
+                          <span className="flex items-center gap-2 min-w-0 text-sm font-bold text-slate-700">
+                            <FiFileText className="shrink-0 text-medical-500" />
+                            <span className="truncate">{f.file_name}</span>
+                            <span className="text-[11px] font-semibold text-slate-400 whitespace-nowrap">{formatSize(f.size_bytes)}</span>
+                          </span>
+                          <span className="flex items-center gap-3 shrink-0">
+                            <button type="button" onClick={() => downloadFile(f)} aria-label={`Télécharger ${f.file_name}`} className="text-medical-500 hover:text-medical-600">
+                              <FiDownload />
+                            </button>
+                            {manageable && (
+                              <button type="button" disabled={busy} onClick={() => removeFile(f)} aria-label={`Supprimer ${f.file_name}`} className="text-red-500 hover:text-red-600 disabled:opacity-50">
+                                <FiTrash2 />
+                              </button>
+                            )}
+                          </span>
+                        </div>
+                      ))}
+                      {manageable && (
+                        <label className={`${smallBtn} bg-white text-medical-600 border-medical-500/30 hover:bg-medical-50 cursor-pointer w-full ${uploadingId === course.id ? 'opacity-60 pointer-events-none' : ''}`}>
+                          <FiUpload /> {uploadingId === course.id ? 'Envoi en cours...' : 'Ajouter un fichier'}
+                          <input
+                            type="file"
+                            accept={ACCEPT}
+                            className="hidden"
+                            disabled={uploadingId !== null}
+                            onChange={(e) => {
+                              const picked = e.target.files?.[0];
+                              e.target.value = '';
+                              uploadFile(course, picked);
+                            }}
+                          />
+                        </label>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {isStaff && (
