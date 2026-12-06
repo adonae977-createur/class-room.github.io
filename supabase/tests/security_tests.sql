@@ -147,6 +147,15 @@ declare
     't1', 'Formateur ne peut pas appeler la validation de comptes', '{RPC_ADMIN_SP}', 'ERR',
     'anon', 'Visiteur anonyme ne peut pas appeler la validation de comptes', '{RPC_ADMIN_SP}', 'ERR',
     'a', 'Admin ne peut pas modifier son propre acces', $q$select count(*) from (select public.admin_set_user_access('{a}'::uuid, 'student'::public.app_role, 'active'::public.account_status)) x$q$, 'ERR',
+    's1', 'Etudiant ne peut pas appeler la mise a jour de fiche', $q$select count(*) from (select public.admin_update_profile('{s2}'::uuid, 'Pirate', null, 'PIRATE-1')) x$q$, 'ERR',
+    't1', 'Formateur ne peut pas appeler la mise a jour de fiche', $q$select count(*) from (select public.admin_update_profile('{s1}'::uuid, 'Pirate', null, 'PIRATE-1')) x$q$, 'ERR',
+    'anon', 'Visiteur anonyme ne peut pas appeler la mise a jour de fiche', $q$select count(*) from (select public.admin_update_profile('{s1}'::uuid, 'Pirate', null, 'PIRATE-1')) x$q$, 'ERR',
+    'a', 'Admin met a jour la fiche dun etudiant (matricule)', $q$select count(*) from (select public.admin_update_profile('{s1}'::uuid, 'Etudiant Un', '0600000000', 'IFSI-001')) x$q$, '1',
+    'a', 'Matricule deja utilise : refuse (doublon)', $q$select count(*) from (select public.admin_update_profile('{s2}'::uuid, 'Etudiant Deux', null, 'IFSI-001')) x$q$, 'ERR:23505',
+    'a', 'Matricule trop long : refuse', $q$select count(*) from (select public.admin_update_profile('{s2}'::uuid, 'Etudiant Deux', null, '12345678901234567890123456789012')) x$q$, 'ERR:23514',
+    'a', 'Fiche inconnue : refuse', $q$select count(*) from (select public.admin_update_profile(gen_random_uuid(), 'x', null, null)) x$q$, 'ERR:P0002',
+    's1', 'Etudiant lit sa fiche mise a jour (matricule)', $q$select count(*) from public.profiles where id = '{s1}' and matricule = 'IFSI-001'$q$, '1',
+    't1', 'Formateur voit le matricule de son etudiant', $q$select count(*) from public.profiles where id = '{s1}' and matricule = 'IFSI-001'$q$, '1',
     'anon', 'Visiteur anonyme : profils interdits', $q$select count(*) from public.profiles$q$, 'ERR',
     'anon', 'Visiteur anonyme : cours interdits', $q$select count(*) from public.courses$q$, 'ERR',
     'anon', 'Visiteur anonyme : promotions interdites', $q$select count(*) from public.promotions$q$, 'ERR',
@@ -165,6 +174,7 @@ declare
   v_uid text;
   v_got text;
   v_state text;
+  v_code text;
   v_msg text;
   v_ok boolean;
   cnt bigint;
@@ -270,13 +280,14 @@ begin
 
       execute 'reset role';
 
-      if v_exp = 'ERR' then
-        v_ok := (v_got = 'erreur' and v_state = '42501');
+      if left(v_exp, 3) = 'ERR' then
+        v_code := coalesce(nullif(split_part(v_exp, ':', 2), ''), '42501');
+        v_ok := (v_got = 'erreur' and v_state = v_code);
         if v_got = 'erreur' then
-          v_got := case when v_state = '42501' then 'refuse (42501)'
+          v_got := case when v_state = v_code then 'refuse (' || v_code || ')'
                         else 'erreur inattendue ' || v_state || ' : ' || v_msg end;
         end if;
-        v_exp := 'refuse (42501)';
+        v_exp := 'refuse (' || v_code || ')';
       else
         v_ok := (v_got = v_exp);
         if v_got = 'erreur' then
