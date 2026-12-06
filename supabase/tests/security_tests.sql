@@ -120,6 +120,10 @@ declare
     's1', 'Etudiant ne peut pas supprimer son inscription', $q$DML:delete from public.enrollments where student_id = '{s1}'$q$, '0',
     's1', 'Etudiant ne peut pas creer de cours', $q$DML:insert into public.courses(title, category, author_id) values ('SECU-C9','x','{s1}')$q$, 'ERR',
     't1', 'Formateur peut creer son propre cours', $q$DML:insert into public.courses(title, category, author_id) values ('SECU-C9','x','{t1}')$q$, '1',
+    't1', 'Formateur peut creer un cours et le relire (RETURNING)', $q$DMLID:insert into public.courses(title, category, author_id) values ('SECU-C8','x','{t1}')$q$, '1',
+    'a', 'Admin peut creer un cours et le relire (RETURNING)', $q$DMLID:insert into public.courses(title, category, author_id) values ('SECU-C8','x','{a}')$q$, '1',
+    's1', 'Etudiant ne peut pas creer un cours meme avec RETURNING', $q$DMLID:insert into public.courses(title, category, author_id) values ('SECU-C8','x','{s1}')$q$, 'ERR',
+    't1', 'Formateur peut modifier son cours et le relire (RETURNING)', $q$DMLID:update public.courses set title = 'SECU-C1 ter' where id = '{c1}'$q$, '1',
     't1', 'Formateur ne peut pas creer un cours au nom dun autre', $q$DML:insert into public.courses(title, category, author_id) values ('SECU-C9','x','{t2}')$q$, 'ERR',
     't1', 'Formateur ne peut pas modifier le cours dun autre', $q$DML:update public.courses set title = 'SECU-Pirate' where id = '{c3}'$q$, '0',
     't1', 'Formateur peut modifier son propre cours', $q$DML:update public.courses set title = 'SECU-C1 bis' where id = '{c1}'$q$, '1',
@@ -234,6 +238,9 @@ begin
       end loop;
       if left(v_sql, 4) = 'DML:' then
         v_sql := 'with x as (' || substr(v_sql, 5) || ' returning 1) select count(*) from x';
+      end if;
+      if left(v_sql, 6) = 'DMLID:' then
+        v_sql := 'with x as (' || substr(v_sql, 7) || ' returning id) select count(*) from x';
       end if;
       if right(v_name, 1) = '*' then
         v_name := left(v_name, -1) || ' : ' || (v_labels ->> v_who);
