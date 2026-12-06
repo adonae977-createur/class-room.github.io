@@ -11,6 +11,7 @@ import DashboardTeacher from '../pages/DashboardTeacher';
 import DashboardStudent from '../pages/DashboardStudent';
 import StudentList from '../pages/StudentList';
 import AdminUsers from '../pages/AdminUsers';
+import AdminPromotions from '../pages/AdminPromotions';
 import QuizEngine from '../pages/QuizEngine';
 import Library from '../pages/Library';
 
@@ -44,6 +45,7 @@ export default function AppRoutes() {
       <Route path="/dashboard/student" element={<Guard roles={['student']}><DashboardStudent /></Guard>} />
 
       <Route path="/admin/users" element={<Guard roles={['admin']}><AdminUsers /></Guard>} />
+      <Route path="/admin/promotions" element={<Guard roles={['admin']}><AdminPromotions /></Guard>} />
       <Route path="/students" element={<Guard roles={['admin', 'teacher']}><StudentList /></Guard>} />
       <Route path="/library" element={<Guard><Library /></Guard>} />
       <Route path="/quiz" element={<Guard><QuizEngine /></Guard>} />
