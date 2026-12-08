@@ -1,25 +1,24 @@
 import React from 'react';
-import { FiAward, FiZap, FiBookOpen, FiActivity } from 'react-icons/fi';
 
-const badgesData = [
-  { id: 1, title: 'Major de Promo', icon: FiAward, color: 'text-yellow-500 bg-yellow-50 border-yellow-200' },
-  { id: 2, title: 'Infaillible (Quiz)', icon: FiZap, color: 'text-orange-500 bg-orange-50 border-orange-200' },
-  { id: 3, title: 'Rat de Bibliothèque', icon: FiBookOpen, color: 'text-blue-500 bg-blue-50 border-blue-200' },
-  { id: 4, title: 'Major de Stage', icon: FiActivity, color: 'text-green-500 bg-green-50 border-green-200' },
-];
-
-export default function BadgeList() {
+export default function BadgeList({ badges = [] }) {
+  if (badges.length === 0) {
+    return <p className="text-sm font-semibold text-slate-400">Aucun badge à afficher pour le moment.</p>;
+  }
   return (
     <div className="grid grid-cols-2 gap-4">
-      {badgesData.map((b) => {
-        const Icon = b.icon;
-        return (
-          <div key={b.id} className={`flex flex-col items-center p-4 border-2 rounded-2xl ${b.color}`}>
-            <Icon className="text-3xl mb-2" />
-            <span className="text-xs font-bold text-center">{b.title}</span>
-          </div>
-        );
-      })}
+      {badges.map((b) => (
+        <div
+          key={b.code}
+          title={b.description}
+          className={`flex flex-col items-center p-4 border-2 rounded-2xl text-center transition-all ${
+            b.earned ? 'text-yellow-600 bg-yellow-50 border-yellow-200' : 'text-slate-400 bg-slate-50 border-slate-100 grayscale opacity-70'
+          }`}
+        >
+          <span className="text-3xl mb-2" aria-hidden="true">{b.earned ? b.emoji : '🔒'}</span>
+          <span className="text-xs font-bold">{b.name}</span>
+          <span className="text-[10px] font-semibold mt-1 opacity-80">{b.description}</span>
+        </div>
+      ))}
     </div>
   );
 }
